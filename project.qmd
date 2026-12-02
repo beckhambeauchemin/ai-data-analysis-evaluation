@@ -172,10 +172,71 @@ b.  **Comparison of results:**
 # Your clean data is in project-4/g24-clean.csv, the agent's is in
 # run-3/data/clean/, and the official totals are in
 # project-4/g24-results-by-district.xlsx.
+library(tidyverse)
+library(readxl)
+
+my_clean <- read_csv("project-4/g24-clean.csv")
+ai_clean <- read_csv("run-3/data/clean/election_clean.csv")
+
+official <- read_excel(
+  "project-4/g24-results-by-district.xlsx",
+  col_names = FALSE
+)
+
+# Extract official district totals
+district_rows <- which(grepl("Congressional District", official$...1))
+official_totals <- tibble()
+
+for (i in 1:52) {
+  start <- district_rows[i]
+  end <- which(official$...1 == "District Totals" &
+                 seq_len(nrow(official)) > start)[1]
+
+  official_totals <- bind_rows(official_totals, tibble(
+    CDDIST = i,
+    official_votes = as.numeric(official$...2[end]) +
+                     as.numeric(official$...3[end])
+  ))
+}
+
+# Aggregate both cleaned datasets
+district_totals <- function(data) {
+  data |>
+    filter(CDDIST %in% 1:52) |>
+    group_by(CDDIST) |>
+    summarise(votes = sum(CNGDEM01, CNGDEM02, CNGIND01,
+                          CNGREP01, CNGREP02, na.rm = TRUE))
+}
+
+comparison <- official_totals |>
+  left_join(rename(district_totals(my_clean), my_votes = votes),
+            by = "CDDIST") |>
+  left_join(rename(district_totals(ai_clean), ai_votes = votes),
+            by = "CDDIST") |>
+  mutate(
+    my_error = official_votes - my_votes,
+    ai_error = official_votes - ai_votes
+  )
+
+tibble(
+  Dataset = c("Project 4", "Posit Assistant"),
+  Rows = c(nrow(my_clean), nrow(ai_clean)),
+  Columns = c(ncol(my_clean), ncol(ai_clean)),
+  Total_Votes = c(sum(comparison$my_votes), sum(comparison$ai_votes)),
+  Mean_Absolute_Error = c(mean(abs(comparison$my_error)),
+                          mean(abs(comparison$ai_error))),
+  Max_Absolute_Error = c(max(abs(comparison$my_error)),
+                         max(abs(comparison$ai_error)))
+) |>
+  knitr::kable(digits = 2)
 ```
 
-\[Where you and the agent decided differently, what each difference does to the data, and how both clean data sets compare with the official district totals.\]
+\[The agent recommended a more aggressive approach to cleaning than I used in Project 4. It suggested removing 5,218 zero-vote precincts, one precinct with an invalid congressional district containing 423 House votes, two constant columns, and columns unrelated to congressional elections. I decided to retain these because they could be useful in future analyses. We agreed on removing 20 all-zero columns, converting vote counts to numeric, and replacing suppressed values with NA. The agent also added a suppression flag for the 1,974 affected precincts.
+
+Both datasets retained all 25,245 observations, with the agent's dataset containing one additional column. My dataset had an average absolute difference of `r round(mean(abs(comparison$my_error)), 2)` votes per district compared to the official results, while the agent's had an average absolute difference of `r round(mean(abs(comparison$ai_error)), 2)`. The two datasets produced different vote totals in `r sum(comparison$my_votes != comparison$ai_votes)` of the 52 districts. The remaining discrepancies with official results are likely influenced by suppressed precinct-level vote counts.\]
 
 ## Part 7: Your Verdict
 
-\[A paragraph or two.\]
+\[Throughout this project, I found Posit Assistant useful for analyzing data and identifying potential issues. Both independent runs produced similar final answers despite taking different approaches and using different amounts of computational resources. However, the agent often spent a lot more time exploring the data than necessary, and I usually had to intervene to keep it focused on the task.
+
+During the cleaning process, the agent made several coding errors but independently corrected them before successfully exporting the cleaned dataset. It also verified that the data was preserved after exporting and re-importing the CSV, which was more thorough than my original verification process in Project 4. I would maybe use Posit Assistant in future projects to help identify issues and automate repetitive tasks depending on how much time I have, but I think it is important to still understand my code and be in control.\]
