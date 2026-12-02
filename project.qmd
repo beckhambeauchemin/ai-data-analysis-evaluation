@@ -60,22 +60,33 @@ b.  **The share's denominator:** \[The share's denominator is made up of all new
 
 ## Part 2: Hand It Off
 
-- **Model:** \[Model name here.\]
-- **Calls approved:** \[Number here.\]
-- **The agent's answer to question 1:** \[Quote it.\]
-- **The agent's answer to question 2:** \[Quote it.\]
+- **Model:** \[qwen3 (NRP)\]
+- **Calls approved:** \[16 tool calls ran (5 data-inspection calls, 1 shell listing of the repo, and 10 more). I declined 2 (`read` of `project.qmd`, and a final `executeCode` for a "strict ZEV vs PHEV split"). Two other calls failed.\]
+- **The agent's answer to question 1:** \["'2026 so far' = Q1 + Q2 in the County sheet; the workbook is stamped **data as of June 30, 2026**, and no 2026 Q3/Q4 rows exist." Electric (BEV) 132,453 (87.4%); PHEV 18,901 (12.5%); Hydrogen (FCEV) 171 (0.1%); **Total 151,525**. It added: "this file's 'ZEV' label **includes PHEVs**. Taken literally as *zero-emission*, the count is **132,624** (BEV + FCEV)."\]
+- **The agent's answer to question 2:** \["**This cannot be computed from the files in `data/`.**" It said the file is "a *numerator without a denominator*", with no total-registrations column and no duty-class field, and that a second source (CEC's separate light-duty data, or CARB/CCAP counts) is needed. It did not give a percentage.\]
 
 ## Part 3: Follow One Number
 
-a.  **The number I followed:** \[Which number, and its value.\]
+a.  **The number I followed:** \[2026 plug-in hybrids (`PHEV`): 18,901, one of the fuel-type totals in the agent's answer to question 1.\]
 
 | Step | Tool call (the tool, and the code it ran) | What came back | The claim it supports |
 |--------------|------------------------------|--------------|---------------|
-| 1 | \[ \] | \[ \] | \[ \] |
+| 1 | `bash`:<br>`ls -la [local STAT 133 project directory]/run-1 && echo "---DATA---" && ls -la [local STAT 133 project directory]/run-1/data` | `New_ZEV_Sales_Last_updated_07-17-2026_ada.xlsx` (5873992 bytes) in `data/` | The workbook is where the prompt said it would be. |
+| 2 | `executeCode`:<br>`excel_sheets(p)` | `[1] "Readme" "County" "ZIP"` | The workbook has a County sheet. |
+| 3 | `executeCode`:<br>`rd <- read_excel(p, sheet = "Readme", col_names = FALSE)`<br>`dim(rd)`<br>`as.character(rd[[1]])` | `[1] 12  1`, including "Data as of June 30, 2026", and a note that for the current year "all quarters are preliminary". | The data are as of June 30, 2026, and 2026 numbers are preliminary. |
+| 4 | `executeCode`:<br>`raw <- read_excel(p, sheet = "County", col_names = FALSE, n_max = 15)` | Header row `Data Year  Quarter  COUNTY  FUEL_TYPE  MAKE  MODEL  Number of Vehicles`, then rows such as `2008  3  Alameda  Electric  Tesla  Roadster  1`. | Each row is a year, quarter, county, fuel type, make and model, with a count of vehicles. |
+| 5 | `executeCode`:<br>`ct <- read_excel(p, sheet = "County")`<br>`print(table(ct$FUEL_TYPE, useNA = "ifany"))`<br>`` print(table(ct$`Data Year`, ct$Quarter, useNA = "ifany")) `` | `Electric Hydrogen     PHEV` / `43117     1386    33395` (rows, not vehicles). In the year-by-quarter table, 2026 has `2600` rows in Quarter 1 and `2914` in Quarter 2, and `0` in Quarters 3 and 4. | The only fuel types are Electric, Hydrogen and PHEV, and 2026 has only Q1 and Q2. No vehicle counts yet. |
+| 6 | `bash`:<br>`ls -laR [local STAT 133 project directory] \| head -100` | A listing of the whole repo: `.git`, `project-4`, `project.qmd`, `run-1`, `run-2`, `run-3`. | Nothing in the answer. This call went outside `data/`. |
+| 7 | `executeCode`:<br>`zz <- unzip(td, exdir = "xlsx"); list.files("xlsx/xl", recursive = TRUE)`<br>`wb <- readLines("xlsx/xl/workbook.xml", warn = FALSE)` | `[1] TRUE`, a file list including `"worksheets/sheet1.xml"`, then `-1` and `character(0)`. | Inconclusive. It also created an `xlsx/` folder in `run-1/`. |
+| 8 | `bash`:<br>`python3 - <<'EOF'`<br>`import re`<br>`wb = open('xlsx/xl/workbook.xml').read()`<br>`print(re.findall(r'<sheet[^>]*>', wb))`<br>`EOF` | `['<sheets>', '<sheet name="Readme" sheetId="1" r:id="rId1"/>', '<sheet name="County" sheetId="2" r:id="rId2"/>', '<sheet name="ZIP" sheetId="3" r:id="rId3"/>']` | The workbook has exactly three sheets, none hidden. |
+| 9 | `executeCode`:<br>`z <- read_excel(p, sheet = "ZIP")`<br>`print(names(z))`<br>`print(table(z$FUEL_TYPE, useNA="ifany"))` | Columns `"Data_Year" "Quarter" "ZIP" "FUEL_TYPE" "Number of Vehicles"`; `Electric Hydrogen     PHEV` / `68725    10064    63814`. | The ZIP sheet also has only ZEV fuel types and no denominator. |
+| 10 | `executeCode`:<br>`` ct26 <- filter(ct, `Data Year` == 2026) ``<br>`...`<br>`cat("duplicate key rows:", nrow(ct26) - n_distinct(ct26, Quarter, COUNTY, FUEL_TYPE, MAKE, MODEL), "\n\n")` | `rows: 5514 \| quarters present: 1, 2`, `NA check: 0 NA counts; 0 non-positive`, then `Error: object 'Quarter' not found` | 2026 has 5,514 rows with no missing or non-positive counts. The call failed before it printed any fuel-type total. |
+| 11 | `executeCode`:<br>`ct26 \|> group_by(Quarter) \|>`<br>`` summarise(Vehicles = sum(`Number of Vehicles`), .groups = "drop") `` | `1       1    64668` and `2       2    86857` | 2026 so far totals 64,668 + 86,857 = 151,525. |
+| 12 | `executeCode`:<br>`tab <- ct26 \|>`<br>`group_by(FUEL_TYPE) \|>`<br>`` summarise(`2026 YTD` = sum(`Number of Vehicles`), .groups = "drop") \|> ``<br>`` arrange(desc(`2026 YTD`)) \|> ``<br>`` mutate(Share = `2026 YTD` / tot) `` | `1 Electric      132453 0.874`, `2 PHEV           18901 0.125`, `3 Hydrogen         171 0.00113`, `TOTAL new ZEV, 2026 YTD (Q1+Q2): 151525`. By quarter, PHEV is `7722` in Q1 and `11179` in Q2. | **PHEV = 18,901.** The quarters agree (7,722 + 11,179 = 18,901). |
 
-b.  **A claim with no tool result behind it:** \[Quote it, or say how you checked that there's none.\]
+b.  **A claim with no tool result behind it:** \["To answer it you'd need a second source (CEC's separate light-duty sales/inventory data, or the CARB/CCAP new-vehicle-sales counts)." No tool call looked at any outside source, so this came from the model's own knowledge. I checked the other claims against the trace and each has a result: the June 30, 2026 date and "preliminary" note (step 3), Tesla at 77,484, the 1,031 out-of-state vehicles, and Modoc's 6 vehicles in each of 2024 and 2025. The 132,624 figure and the +34% growth are arithmetic on printed results.\]
 
-c.  **The share:** \[Its numerator and denominator and where they came from, or what data it said it needed.\]
+c.  **The share:** \[The agent declined, so there is no numerator or denominator. It said the file is "a numerator without a denominator", and that it would need total new light-duty registrations, with a duty-class field, from a second source. I agree. I would need total new light-duty vehicle sales in California for 2026 so far, ZEV and non-ZEV.\]
 
 ## Part 4: Check Its Work
 
@@ -86,15 +97,59 @@ a.  **Testing the agent's code on a few rows I can add up by hand:**
 #| error: true
 # a. The agent's fuel-type pipeline as a function, a small data frame whose
 #    answer you know, and expect_equal(). A failing test is a finding: keep it.
+
+library(testthat)
+library(tibble)
+
+# The agent's fuel-type pipeline (call 13), wrapped in a function
+agent_fuel_totals <- function(df) {
+  ct26 <- filter(df, `Data Year` == 2026)
+  tot <- sum(ct26$`Number of Vehicles`)
+  ct26 |>
+    group_by(FUEL_TYPE) |>
+    summarise(`2026 YTD` = sum(`Number of Vehicles`), .groups = "drop") |>
+    arrange(desc(`2026 YTD`)) |>
+    mutate(Share = `2026 YTD` / tot)
+}
+
+# By hand: 2026 PHEV = 4 + 7 = 11, 2026 Electric = 5, total = 16.
+# The 2025 Hydrogen row must be ignored.
+toy <- tibble(
+  `Data Year` = c(2026, 2026, 2026, 2025),
+  Quarter = c(1, 1, 2, 4),
+  COUNTY = "Alameda",
+  FUEL_TYPE = c("PHEV", "PHEV", "Electric", "Hydrogen"),
+  MAKE = "Toyota",
+  MODEL = "Test",
+  `Number of Vehicles` = c(4, 7, 5, 9)
+)
+
+expected <- tibble(
+  FUEL_TYPE = c("PHEV", "Electric"),
+  `2026 YTD` = c(11, 5),
+  Share = c(11 / 16, 5 / 16)
+)
+
+expect_equal(agent_fuel_totals(toy), expected)
 ```
 
 ```{r}
 #| label: agent-code-rerun
 # b. The agent's code, with its paths changed to start at run-1/data/
 #    (or its pipelines started from zev).
+agent_fuel_totals(zev)
+sum(filter(zev, `Data Year` == 2026)$`Number of Vehicles`)
 ```
 
-b.  \[A table of each number: your answer, what the agent's code gives, and what the agent reported. For each disagreement, who is right and which step made the difference.\]
+b.  \[| Number | My answer | Agent's code on the full data | Agent reported |
+|--------|-----------|-------------------------------|----------------|
+| Total, 2026 so far | 151,525 | 151,525 | 151,525 |
+| BEV (`Electric`) | 132,453 | 132,453 | 132,453 |
+| PHEV | 18,901 | 18,901 | 18,901 |
+| FCEV (`Hydrogen`) | 171 | 171 | 171 |
+| ZEV share | cannot be computed | not computed | declined |
+
+There are no disagreements, and the test passed. The agent's pipeline did not restrict 2026 to Q1 and Q2, but the file only has those two quarters for 2026, so the results match mine. Its extra figures (132,624 for BEV + FCEV, and 150,494 without out-of-state rows) are additions, not disagreements.\]
 
 ## Part 5: Change One Thing
 
