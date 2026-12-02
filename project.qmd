@@ -53,7 +53,7 @@ zev |>
 # Share of all new light-duty vehicles that were ZEVs cannot be computed because zev only records ZEV sales and there is no non-ZEV count to factor into the equation.
 ```
 
-\[Answers from Project 2 (none redone): 151,525 total new ZEVs sold in 2026 so far. Broken into 132,453 BEVs (Electric), 18,901 PHEVs, and 171 FCEVs (Hydrogen). The ZEV share is 17.5% but cannot be computed with the data provided.\]
+\[Answers from Project 2 (none redone): 151,525 total new ZEVs sold in 2026 so far. Broken into 132,453 BEVs (Electric), 18,901 PHEVs, and 171 FCEVs (Hydrogen). The dashboard reports a ZEV share of 17.5%, but this percentage cannot be calculated using the provided workbook.\]
 
 a.  **One row of the County sheet represents, and so how I counted vehicles:** \[One row of the sheet represents a group of ZEVs that share the same characteristics, and you can count the vehicles using the 'Number of Vehicles' column.\]
 b.  **The share's denominator:** \[The share's denominator is made up of all new light-duty vehicles sales, including both those that are ZEV and those that aren't.\]
@@ -86,7 +86,7 @@ a.  **The number I followed:** \[2026 plug-in hybrids (`PHEV`): 18,901, one of t
 
 b.  **A claim with no tool result behind it:** \["To answer it you'd need a second source (CEC's separate light-duty sales/inventory data, or the CARB/CCAP new-vehicle-sales counts)." No tool call looked at any outside source, so this came from the model's own knowledge. I checked the other claims against the trace and each has a result: the June 30, 2026 date and "preliminary" note (step 3), Tesla at 77,484, the 1,031 out-of-state vehicles, and Modoc's 6 vehicles in each of 2024 and 2025. The 132,624 figure and the +34% growth are arithmetic on printed results.\]
 
-c.  **The share:** \[The agent declined, so there is no numerator or denominator. It said the file is "a numerator without a denominator", and that it would need total new light-duty registrations, with a duty-class field, from a second source. I agree. I would need total new light-duty vehicle sales in California for 2026 so far, ZEV and non-ZEV.\]
+c.  **The share:** \[The agent declined, said the file is "a numerator without a denominator", and that it would need total new light-duty registrations, with a duty-class field, from a second source. I agree. I would need total new light-duty vehicle sales in California for 2026 so far, ZEV and non-ZEV.\]
 
 ## Part 4: Check Its Work
 
@@ -141,7 +141,9 @@ agent_fuel_totals(zev)
 sum(filter(zev, `Data Year` == 2026)$`Number of Vehicles`)
 ```
 
-b.  \[| Number | My answer | Agent's code on the full data | Agent reported |
+b.  **Comparison of results:**
+
+| Number | My answer | Agent's code on the full data | Agent reported |
 |--------|-----------|-------------------------------|----------------|
 | Total, 2026 so far | 151,525 | 151,525 | 151,525 |
 | BEV (`Electric`) | 132,453 | 132,453 | 132,453 |
@@ -149,18 +151,18 @@ b.  \[| Number | My answer | Agent's code on the full data | Agent reported |
 | FCEV (`Hydrogen`) | 171 | 171 | 171 |
 | ZEV share | cannot be computed | not computed | declined |
 
-There are no disagreements, and the test passed. The agent's pipeline did not restrict 2026 to Q1 and Q2, but the file only has those two quarters for 2026, so the results match mine. Its extra figures (132,624 for BEV + FCEV, and 150,494 without out-of-state rows) are additions, not disagreements.\]
+\[There are no disagreements, and the test passed. The agent's pipeline did not restrict 2026 to Q1 and Q2, but the file only has those two quarters for 2026, so the results match mine. Its extra figures (132,624 for BEV + FCEV, and 150,494 without out-of-state rows) are additions, not disagreements.\]
 
 ## Part 5: Change One Thing
 
-**What I changed:** \[The prompt, the model, or nothing.\]
+**What I changed:** \[Nothing.\]
 
 | Run | Model | What changed | Total right? | All three fuel types right? | Share | Tool calls | Tokens in | Tokens out |
-|--------|--------|--------|--------|---------|--------|--------|--------|--------|
-| 1 |  | (none) |  |  |  |  |  |  |
-| 2 |  |  |  |  |  |  |  |  |
+|-----|-------|--------------|--------------|-----------------------------|-------|------------|-----------|------------|
+| 1 | qwen3 | (none) | Yes | Yes | declined | 16 | 411,075 | 10,445 |
+| 2 | qwen3 | Nothing (fresh chat) | Yes | Yes | declined | 15 | 301,663 | 7,645 |
 
-\[What the change did, and how sure you can be from one run of each.\]
+\[I used the same model and original prompt in a fresh chat to see whether the agent would produce the same answers twice. Both runs arrived at the correct vehicle totals and correctly identified that the ZEV share could not be calculated from the provided data. However, the agents used different code and made different errors along the way. Both attempted to explore the parent repository and inspected the workbook for hidden sheets. Run 2 used fewer tokens despite making several coding errors. I declined Run 2 once and later instructed the agent to stay within the data folder and answer the questions. With only one completed run of each, I cannot confidently conclude that the agent will consistently produce the same results. Out of curiousity I tried a third time and found that it started using python because I hadn't made an R script to work in yet.\]
 
 ## Part 6: Clean It Together
 
