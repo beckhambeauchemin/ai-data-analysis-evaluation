@@ -1,0 +1,10 @@
+metric,own_analysis,agent_analysis,notes
+2026_ZEV_total,151525,151525,Workbook Q1-Q2 snapshot
+2026_BEV,132453,132453,Electric category
+2026_PHEV,18901,18901,Plugin hybrids
+2026_FCEV,171,171,Hydrogen category
+2026_market_share,not_computable,not_computable,Non-ZEV denominator absent from source file
+cleaned_precinct_rows,25245,25245,All rows kept
+cleaned_precinct_columns,56,57,AI added suppressed flag
+congressional_district_vote_total,15103948,15103948,Sum across 52 districts
+mean_absolute_district_difference_from_official,140.29,140.29,Mean of absolute district errors

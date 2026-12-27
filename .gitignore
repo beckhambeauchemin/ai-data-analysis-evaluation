@@ -1,6 +1,10 @@
-# R and system files
-.Rhistory
+# Local / large source data and private AI transcripts
+run-*/conversation.json
+run-*/data/
+project-4/
+*.Rhistory
 .RData
 .Rproj.user/
-.DS_Store
 .quarto/
+*.knit.md
+.DS_Store

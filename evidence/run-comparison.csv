@@ -1,0 +1,3 @@
+run,model,approved_tool_calls,reported_input_tokens,reported_output_tokens,zev_total,correct_zev_breakdown,calculated_unsupported_share
+1,Qwen3,16,411075,10445,151525,yes,no
+2,Qwen3,15,301663,7645,151525,yes,no

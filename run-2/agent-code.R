@@ -1,3 +1,5 @@
+# Captured code produced by the AI assistant during the original project.
+# Not a complete standalone script; retained as evidence of the model’s process.
 # Run 2: qwen3 (NRP), extracted from conversation.json
 # Approved tool calls in original order; declined calls omitted.
 # Shell/listing calls are comments. R errors are retained as recorded.

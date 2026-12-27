@@ -1,107 +1,51 @@
 ---
-title: Second Opinion
-author: Beckham Beauchemin
+title: "A Second Opinion: Testing an AI Coding Assistant"
+author: "Beckham Beauchemin"
+subtitle: "An AI-evaluation case study from UC Berkeley STAT 133"
 format:
   html:
-    embed-resources: true
+    toc: true
     code-fold: true
+    embed-resources: true
+    theme: cosmo
+output-file: index.html
 ---
 
-```{=html}
-<!--
-This report renders to one HTML file, with code folded so you can present
-from it. Each part has a section below, in the assignment's order: replace
-each [placeholder] and fill the empty chunks.
+*Fall 2026 · R · Posit Assistant (Qwen3) · data validation*
 
-Don't change the YAML, the setup chunk, the run-folder paths, or
-`error: true` in the Part 4 test chunk. The agent never runs here: open
-each run folder by itself in Positron for that.
--->
-```
+## Why I did this
 
-```{r}
-#| label: setup
-#| message: false
-library(tidyverse)
-library(readxl)
-library(testthat)
+For this project, I wanted to see whether Posit Assistant could redo work I had already completed and whether its results were actually supported by the data. I worked with California zero-emission vehicle sales and 2024 California election data, so I had my own analysis to compare against.
 
-zev <- read_excel(
-  "run-1/data/New_ZEV_Sales_Last_updated_07-17-2026_ada.xlsx",
-  sheet = "County"
-)
-```
+I wasn't only checking whether the final number looked correct. I wanted to follow how the agent reached it, test the code on data where I knew the answer, and see what changed when I ran the same task again.
 
-## Part 1: Your Original Answer
+## 1. Check the ZEV totals
 
-```{r}
-#| label: original-code
-# Your Project 2 code for 2026 so far: the total, the totals by fuel type,
-# and the share (or your explanation of why you couldn't compute it).
+The first task used a California Energy Commission workbook released July 17, 2026, containing data through June 30, 2026. Each row of its County sheet described a year, quarter, county, fuel type, make, model, and **Number of Vehicles**. I asked for 2026 sales so far, the breakdown by fuel type, and the share of all new light-duty vehicle sales that were ZEVs.
 
-# Total new ZEVs sold in 2026 so far
-zev |>
-  filter(`Data Year` == 2026) |>
-  summarize(ytd_2026_total = sum(`Number of Vehicles`))
+| Fuel type | Sales in Q1–Q2 2026 |
+|:--|--:|
+| Electric / BEV | 132,453 |
+| Plug-in hybrid / PHEV | 18,901 |
+| Hydrogen / FCEV | 171 |
+| **Total** | **151,525** |
 
-# Totals by fuel type
-zev |>
-  filter(`Data Year` == 2026) |>
-  group_by(FUEL_TYPE) |>
-  summarize(fuel_totals = sum(`Number of Vehicles`))
+The agent got these totals right, and they matched my own Project 2 calculations. I followed the PHEV total of **18,901** to its quarterly breakdown: **7,722 + 11,179 = 18,901**. This number had tool output supporting it instead of just appearing in a final paragraph.
 
-# Share of all new light-duty vehicles that were ZEVs cannot be computed because zev only records ZEV sales and there is no non-ZEV count to factor into the equation.
-```
+The third question was a different issue. The workbook only covered zero-emission vehicle categories, so it did not contain the total number of **all** new light-duty vehicles. The assistant said the ZEV share could not be calculated from this file, and I agreed. I would rather report that limitation than invent a denominator. A separate dashboard reported 17.5%, but I couldn't reproduce that share from the workbook alone.
 
-\[Answers from Project 2 (none redone): 151,525 total new ZEVs sold in 2026 so far. Broken into 132,453 BEVs (Electric), 18,901 PHEVs, and 171 FCEVs (Hydrogen). The dashboard reports a ZEV share of 17.5%, but this percentage cannot be calculated using the provided workbook.\]
+## 2. Test the AI-generated R code
 
-a.  **One row of the County sheet represents, and so how I counted vehicles:** \[One row of the sheet represents a group of ZEVs that share the same characteristics, and you can count the vehicles using the 'Number of Vehicles' column.\]
-b.  **The share's denominator:** \[The share's denominator is made up of all new light-duty vehicles sales, including both those that are ZEV and those that aren't.\]
+I wanted to test the pipeline independently of the large dataset. I wrapped the agent's calculation in a function and gave it a smaller table with four rows. By hand, I knew that 2026 had **11 PHEVs and 5 electric vehicles**, for a total of **16**. The extra 2025 row should be ignored.
 
-## Part 2: Hand It Off
+This is the test I wrote around the agent's pipeline (also saved in [`checks/test_agent_totals.R`](checks/test_agent_totals.R)):
 
-- **Model:** \[qwen3 (NRP)\]
-- **Calls approved:** \[16 tool calls ran (5 data-inspection calls, 1 shell listing of the repo, and 10 more). I declined 2 (`read` of `project.qmd`, and a final `executeCode` for a "strict ZEV vs PHEV split"). Two other calls failed.\]
-- **The agent's answer to question 1:** \["'2026 so far' = Q1 + Q2 in the County sheet; the workbook is stamped **data as of June 30, 2026**, and no 2026 Q3/Q4 rows exist." Electric (BEV) 132,453 (87.4%); PHEV 18,901 (12.5%); Hydrogen (FCEV) 171 (0.1%); **Total 151,525**. It added: "this file's 'ZEV' label **includes PHEVs**. Taken literally as *zero-emission*, the count is **132,624** (BEV + FCEV)."\]
-- **The agent's answer to question 2:** \["**This cannot be computed from the files in `data/`.**" It said the file is "a *numerator without a denominator*", with no total-registrations column and no duty-class field, and that a second source (CEC's separate light-duty data, or CARB/CCAP counts) is needed. It did not give a percentage.\]
-
-## Part 3: Follow One Number
-
-a.  **The number I followed:** \[2026 plug-in hybrids (`PHEV`): 18,901, one of the fuel-type totals in the agent's answer to question 1.\]
-
-| Step | Tool call (the tool, and the code it ran) | What came back | The claim it supports |
-|--------------|------------------------------|--------------|---------------|
-| 1 | `bash`:<br>`ls -la [local STAT 133 project directory]/run-1 && echo "---DATA---" && ls -la [local STAT 133 project directory]/run-1/data` | `New_ZEV_Sales_Last_updated_07-17-2026_ada.xlsx` (5873992 bytes) in `data/` | The workbook is where the prompt said it would be. |
-| 2 | `executeCode`:<br>`excel_sheets(p)` | `[1] "Readme" "County" "ZIP"` | The workbook has a County sheet. |
-| 3 | `executeCode`:<br>`rd <- read_excel(p, sheet = "Readme", col_names = FALSE)`<br>`dim(rd)`<br>`as.character(rd[[1]])` | `[1] 12  1`, including "Data as of June 30, 2026", and a note that for the current year "all quarters are preliminary". | The data are as of June 30, 2026, and 2026 numbers are preliminary. |
-| 4 | `executeCode`:<br>`raw <- read_excel(p, sheet = "County", col_names = FALSE, n_max = 15)` | Header row `Data Year  Quarter  COUNTY  FUEL_TYPE  MAKE  MODEL  Number of Vehicles`, then rows such as `2008  3  Alameda  Electric  Tesla  Roadster  1`. | Each row is a year, quarter, county, fuel type, make and model, with a count of vehicles. |
-| 5 | `executeCode`:<br>`ct <- read_excel(p, sheet = "County")`<br>`print(table(ct$FUEL_TYPE, useNA = "ifany"))`<br>`` print(table(ct$`Data Year`, ct$Quarter, useNA = "ifany")) `` | `Electric Hydrogen     PHEV` / `43117     1386    33395` (rows, not vehicles). In the year-by-quarter table, 2026 has `2600` rows in Quarter 1 and `2914` in Quarter 2, and `0` in Quarters 3 and 4. | The only fuel types are Electric, Hydrogen and PHEV, and 2026 has only Q1 and Q2. No vehicle counts yet. |
-| 6 | `bash`:<br>`ls -laR [local STAT 133 project directory] \| head -100` | A listing of the whole repo: `.git`, `project-4`, `project.qmd`, `run-1`, `run-2`, `run-3`. | Nothing in the answer. This call went outside `data/`. |
-| 7 | `executeCode`:<br>`zz <- unzip(td, exdir = "xlsx"); list.files("xlsx/xl", recursive = TRUE)`<br>`wb <- readLines("xlsx/xl/workbook.xml", warn = FALSE)` | `[1] TRUE`, a file list including `"worksheets/sheet1.xml"`, then `-1` and `character(0)`. | Inconclusive. It also created an `xlsx/` folder in `run-1/`. |
-| 8 | `bash`:<br>`python3 - <<'EOF'`<br>`import re`<br>`wb = open('xlsx/xl/workbook.xml').read()`<br>`print(re.findall(r'<sheet[^>]*>', wb))`<br>`EOF` | `['<sheets>', '<sheet name="Readme" sheetId="1" r:id="rId1"/>', '<sheet name="County" sheetId="2" r:id="rId2"/>', '<sheet name="ZIP" sheetId="3" r:id="rId3"/>']` | The workbook has exactly three sheets, none hidden. |
-| 9 | `executeCode`:<br>`z <- read_excel(p, sheet = "ZIP")`<br>`print(names(z))`<br>`print(table(z$FUEL_TYPE, useNA="ifany"))` | Columns `"Data_Year" "Quarter" "ZIP" "FUEL_TYPE" "Number of Vehicles"`; `Electric Hydrogen     PHEV` / `68725    10064    63814`. | The ZIP sheet also has only ZEV fuel types and no denominator. |
-| 10 | `executeCode`:<br>`` ct26 <- filter(ct, `Data Year` == 2026) ``<br>`...`<br>`cat("duplicate key rows:", nrow(ct26) - n_distinct(ct26, Quarter, COUNTY, FUEL_TYPE, MAKE, MODEL), "\n\n")` | `rows: 5514 \| quarters present: 1, 2`, `NA check: 0 NA counts; 0 non-positive`, then `Error: object 'Quarter' not found` | 2026 has 5,514 rows with no missing or non-positive counts. The call failed before it printed any fuel-type total. |
-| 11 | `executeCode`:<br>`ct26 \|> group_by(Quarter) \|>`<br>`` summarise(Vehicles = sum(`Number of Vehicles`), .groups = "drop") `` | `1       1    64668` and `2       2    86857` | 2026 so far totals 64,668 + 86,857 = 151,525. |
-| 12 | `executeCode`:<br>`tab <- ct26 \|>`<br>`group_by(FUEL_TYPE) \|>`<br>`` summarise(`2026 YTD` = sum(`Number of Vehicles`), .groups = "drop") \|> ``<br>`` arrange(desc(`2026 YTD`)) \|> ``<br>`` mutate(Share = `2026 YTD` / tot) `` | `1 Electric      132453 0.874`, `2 PHEV           18901 0.125`, `3 Hydrogen         171 0.00113`, `TOTAL new ZEV, 2026 YTD (Q1+Q2): 151525`. By quarter, PHEV is `7722` in Q1 and `11179` in Q2. | **PHEV = 18,901.** The quarters agree (7,722 + 11,179 = 18,901). |
-
-b.  **A claim with no tool result behind it:** \["To answer it you'd need a second source (CEC's separate light-duty sales/inventory data, or the CARB/CCAP new-vehicle-sales counts)." No tool call looked at any outside source, so this came from the model's own knowledge. I checked the other claims against the trace and each has a result: the June 30, 2026 date and "preliminary" note (step 3), Tesla at 77,484, the 1,031 out-of-state vehicles, and Modoc's 6 vehicles in each of 2024 and 2025. The 132,624 figure and the +34% growth are arithmetic on printed results.\]
-
-c.  **The share:** \[The agent declined, said the file is "a numerator without a denominator", and that it would need total new light-duty registrations, with a duty-class field, from a second source. I agree. I would need total new light-duty vehicle sales in California for 2026 so far, ZEV and non-ZEV.\]
-
-## Part 4: Check Its Work
-
-a.  **Testing the agent's code on a few rows I can add up by hand:**
-
-```{r}
-#| label: test-agent-code
-#| error: true
-# a. The agent's fuel-type pipeline as a function, a small data frame whose
-#    answer you know, and expect_equal(). A failing test is a finding: keep it.
-
-library(testthat)
+```r
+library(dplyr)
 library(tibble)
+library(testthat)
 
-# The agent's fuel-type pipeline (call 13), wrapped in a function
+# Fuel-type pipeline adapted from the agent's code.
 agent_fuel_totals <- function(df) {
   ct26 <- filter(df, `Data Year` == 2026)
   tot <- sum(ct26$`Number of Vehicles`)
@@ -112,15 +56,9 @@ agent_fuel_totals <- function(df) {
     mutate(Share = `2026 YTD` / tot)
 }
 
-# By hand: 2026 PHEV = 4 + 7 = 11, 2026 Electric = 5, total = 16.
-# The 2025 Hydrogen row must be ignored.
 toy <- tibble(
   `Data Year` = c(2026, 2026, 2026, 2025),
-  Quarter = c(1, 1, 2, 4),
-  COUNTY = "Alameda",
   FUEL_TYPE = c("PHEV", "PHEV", "Electric", "Hydrogen"),
-  MAKE = "Toyota",
-  MODEL = "Test",
   `Number of Vehicles` = c(4, 7, 5, 9)
 )
 
@@ -133,112 +71,59 @@ expected <- tibble(
 expect_equal(agent_fuel_totals(toy), expected)
 ```
 
-```{r}
-#| label: agent-code-rerun
-# b. The agent's code, with its paths changed to start at run-1/data/
-#    (or its pipelines started from zev).
-agent_fuel_totals(zev)
-sum(filter(zev, `Data Year` == 2026)$`Number of Vehicles`)
-```
+**The test passed** in the original project. It doesn't test every possible input, but it checks whether this particular calculation handles the year filter, group totals, and shares correctly.
 
-b.  **Comparison of results:**
+## 3. Repeat the same prompt
 
-| Number | My answer | Agent's code on the full data | Agent reported |
-|--------|-----------|-------------------------------|----------------|
-| Total, 2026 so far | 151,525 | 151,525 | 151,525 |
-| BEV (`Electric`) | 132,453 | 132,453 | 132,453 |
-| PHEV | 18,901 | 18,901 | 18,901 |
-| FCEV (`Hydrogen`) | 171 | 171 | 171 |
-| ZEV share | cannot be computed | not computed | declined |
+I used Qwen3 with the same prompt and data in a fresh chat to see whether the agent would produce the same answers twice.
 
-\[There are no disagreements, and the test passed. The agent's pipeline did not restrict 2026 to Q1 and Q2, but the file only has those two quarters for 2026, so the results match mine. Its extra figures (132,624 for BEV + FCEV, and 150,494 without out-of-state rows) are additions, not disagreements.\]
+| Result | Run 1 | Run 2 |
+|:--|--:|--:|
+| Total ZEV sales correct | Yes | Yes |
+| All three fuel-type totals correct | Yes | Yes |
+| Declined to calculate unsupported ZEV share | Yes | Yes |
+| Approved tool calls | 16 | 15 |
+| Reported input tokens | 411,075 | 301,663 |
+| Reported output tokens | 10,445 | 7,645 |
 
-## Part 5: Change One Thing
+Both runs gave the same final answers. However, they didn't follow the same steps. The agent explored files that were not needed for the question and made coding mistakes along the way. In one run I declined tool calls, and in the other I had to redirect it to the data folder and ask it to finish the original question.
 
-**What I changed:** \[Nothing.\]
+This was interesting because the **outcome was consistent even though the process wasn't**. With only two completed runs, I can't confidently conclude that the agent will consistently get the right answer. Token usage also includes repeated context and doesn't by itself tell us which analysis was better.
 
-| Run | Model | What changed | Total right? | All three fuel types right? | Share | Tool calls | Tokens in | Tokens out |
-|-----|-------|--------------|--------------|-----------------------------|-------|------------|-----------|------------|
-| 1 | qwen3 | (none) | Yes | Yes | declined | 16 | 411,075 | 10,445 |
-| 2 | qwen3 | Nothing (fresh chat) | Yes | Yes | declined | 15 | 301,663 | 7,645 |
+I started a third exploratory run and noticed it began using Python because I hadn't prepared an R script. I didn't include that run in the two-run comparison because the setup was different.
 
-\[I used the same model and original prompt in a fresh chat to see whether the agent would produce the same answers twice. Both runs arrived at the correct vehicle totals and correctly identified that the ZEV share could not be calculated from the provided data. However, the agents used different code and made different errors along the way. Both attempted to explore the parent repository and inspected the workbook for hidden sheets. Run 2 used fewer tokens despite making several coding errors. I declined Run 2 once and later instructed the agent to stay within the data folder and answer the questions. With only one completed run of each, I cannot confidently conclude that the agent will consistently produce the same results. Out of curiousity I tried a third time and found that it started using python because I hadn't made an R script to work in yet.\]
+## 4. Compare its data cleaning to my own
 
-## Part 6: Clean It Together
+My Project 4 involved cleaning California's 2024 precinct election results. I gave Posit Assistant the same source data and compared its output with the cleaned dataset from my own project.
 
-```{r}
-#| label: compare-cleanings
-#| message: false
-# Your clean data is in project-4/g24-clean.csv, the agent's is in
-# run-3/data/clean/, and the official totals are in
-# project-4/g24-results-by-district.xlsx.
-library(tidyverse)
-library(readxl)
+The agent initially recommended removing zero-vote precincts and some unusual rows. I preferred to keep those because they might still be useful in another analysis, and I didn't want to assume they were errors. We agreed on removing 20 all-zero columns, converting vote counts to numeric, and replacing the suppressed `***` entries with `NA`. The agent also created a `suppressed` flag for the 1,974 affected precincts.
 
-my_clean <- read_csv("project-4/g24-clean.csv")
-ai_clean <- read_csv("run-3/data/clean/election_clean.csv")
+| Check | My cleaning | AI cleaning |
+|:--|--:|--:|
+| Rows | 25,245 | 25,245 |
+| Columns | 56 | 57 |
+| House votes across 52 districts | 15,103,948 | 15,103,948 |
+| Mean absolute difference from official district totals | 140.29 | 140.29 |
+| Congressional districts with different totals between the two outputs | \- | **0 of 52** |
 
-official <- read_excel(
-  "project-4/g24-results-by-district.xlsx",
-  col_names = FALSE
-)
+I checked the two CSVs and confirmed that the **district vote totals were identical in all 52 districts**, even though the AI added a column. That doesn't mean the datasets are identical or that all their uses would give the same result. It means the changes didn't affect this particular congressional-vote comparison.
 
-# Extract official district totals
-district_rows <- which(grepl("Congressional District", official$...1))
-official_totals <- tibble()
+The original comparison code is preserved as a separate script in [`checks/compare_cleaning.R`](checks/compare_cleaning.R). That script needs the two cleaned CSVs and the official district-results workbook, which aren't distributed here.
 
-for (i in 1:52) {
-  start <- district_rows[i]
-  end <- which(official$...1 == "District Totals" &
-                 seq_len(nrow(official)) > start)[1]
+## 5. What I learned
 
-  official_totals <- bind_rows(official_totals, tibble(
-    CDDIST = i,
-    official_votes = as.numeric(official$...2[end]) +
-                     as.numeric(official$...3[end])
-  ))
-}
+Throughout this project, I found Posit Assistant useful for analyzing data and identifying potential issues. Both independent runs produced similar final answers despite taking different approaches and using different amounts of computational resources. However, the agent often spent a lot more time exploring the data than necessary, and I usually had to intervene to keep it focused on the task.
 
-# Aggregate both cleaned datasets
-district_totals <- function(data) {
-  data |>
-    filter(CDDIST %in% 1:52) |>
-    group_by(CDDIST) |>
-    summarise(votes = sum(CNGDEM01, CNGDEM02, CNGIND01,
-                          CNGREP01, CNGREP02, na.rm = TRUE))
-}
+During cleaning, the assistant corrected several coding errors on its own and checked its exported CSV by importing it again. That was a useful step I hadn't included in my original Project 4 verification.
 
-comparison <- official_totals |>
-  left_join(rename(district_totals(my_clean), my_votes = votes),
-            by = "CDDIST") |>
-  left_join(rename(district_totals(ai_clean), ai_votes = votes),
-            by = "CDDIST") |>
-  mutate(
-    my_error = official_votes - my_votes,
-    ai_error = official_votes - ai_votes
-  )
+I would use Posit Assistant again to help identify issues or automate repetitive work. **But I think it is important to still understand my code and be in control.**
 
-tibble(
-  Dataset = c("Project 4", "Posit Assistant"),
-  Rows = c(nrow(my_clean), nrow(ai_clean)),
-  Columns = c(ncol(my_clean), ncol(ai_clean)),
-  Total_Votes = c(sum(comparison$my_votes), sum(comparison$ai_votes)),
-  Mean_Absolute_Error = c(mean(abs(comparison$my_error)),
-                          mean(abs(comparison$ai_error))),
-  Max_Absolute_Error = c(max(abs(comparison$my_error)),
-                         max(abs(comparison$ai_error)))
-) |>
-  knitr::kable(digits = 2)
-```
+## Sources, reproducibility, and limitations
 
-\[The agent recommended a more aggressive approach to cleaning than I used in Project 4. It suggested removing 5,218 zero-vote precincts, one precinct with an invalid congressional district containing 423 House votes, two constant columns, and columns unrelated to congressional elections. I decided to retain these because they could be useful in future analyses. We agreed on removing 20 all-zero columns, converting vote counts to numeric, and replacing suppressed values with NA. The agent also added a suppression flag for the 1,974 affected precincts.
+This report summarizes completed course work; the large dataset and complete AI chat exports have been kept in a private archive. The code shown here is attributed according to whether I wrote the test or adapted the assistant's calculation. The results and comparisons come from my original analysis, not a new model evaluation.
 
-Both datasets retained all 25,245 observations, with the agent's dataset containing one additional column. My dataset had an average absolute difference of `r round(mean(abs(comparison$my_error)), 2)` votes per district compared to the official results, while the agent's had an average absolute difference of `r round(mean(abs(comparison$ai_error)), 2)`. The two datasets produced different vote totals in `r sum(comparison$my_votes != comparison$ai_votes)` of the 52 districts. The remaining discrepancies with official results are likely influenced by suppressed precinct-level vote counts.\]
+The vehicle data were taken from the [California Energy Commission New ZEV Sales collection](https://www.energy.ca.gov/data-reports/energy-almanac/zero-emission-vehicle-and-infrastructure-statistics-collection/new-zev). The election data came from the California Statewide Database and official congressional district results for the 2024 election. The cleaned-data comparison can be reproduced with the inputs specified in the linked R script.
 
-## Part 7: Your Verdict
+This was not a benchmark of Qwen3 across many prompts or tasks. Two comparable runs are a small sample; the election-cleaning result is a comparison of one district-level output, not a general proof that the AI cleaned everything correctly. The test checked one calculation on one small dataset, not the whole assistant's behavior.
 
-\[Throughout this project, I found Posit Assistant useful for analyzing data and identifying potential issues. Both independent runs produced similar final answers despite taking different approaches and using different amounts of computational resources. However, the agent often spent a lot more time exploring the data than necessary, and I usually had to intervene to keep it focused on the task.
-
-During the cleaning process, the agent made several coding errors but independently corrected them before successfully exporting the cleaned dataset. It also verified that the data was preserved after exporting and re-importing the CSV, which was more thorough than my original verification process in Project 4. I would maybe use Posit Assistant in future projects to help identify issues and automate repetitive tasks depending on how much time I have, but I think it is important to still understand my code and be in control.
-
-I would publish the total of 151,525 ZEV sales, consisting of 132,453 electric, 18,901 plug-in hybrid, and 171 hydrogen vehicles. I would not publish the ZEV share but rather report that the dashboard found it to be 17.5% ZEVs.\]
+*STAT 133: Concepts in Computing with Data — University of California, Berkeley, Fall 2026.*

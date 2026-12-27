@@ -1,3 +1,5 @@
+# Captured code produced by the AI assistant during the original project.
+# Not a complete standalone script; retained as evidence of the model’s process.
 # agent-code.R
 # Clean the California 2024 general-election SR-precinct file (Statewide
 # Database) for analysis of the U.S. House vote in each congressional district.

@@ -1,3 +1,5 @@
+# Captured code produced by the AI assistant during the original project.
+# Not a complete standalone script; retained as evidence of the model’s process.
 # agent-code.R: code Posit Assistant (qwen3) ran in run-1/, in order.
 # Calls 7 and 20 were declined; calls 14 and 16 failed schema validation and never ran, so they are omitted.
 # Later calls depend on objects created earlier in the same R session (p, ct, ct26).
